@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Agente do cubo: liga o Claude Code e o Codex (GPT) deste computador ao seu cubo.
 
 Não fica rodando: o Claude Code e o Codex chamam este arquivo a cada evento (ganchos).
