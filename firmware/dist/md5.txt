@@ -1,0 +1,2 @@
+3a5d337a3111510f22619804fa319036  dist/cubo-instalador.bin
+65859d4ddfa7068613bd80cb93f5780c  dist/cubo-ultra.bin
