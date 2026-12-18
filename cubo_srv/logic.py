@@ -148,7 +148,8 @@ def ingest(user, events):
             rec = {k: e.get(k) for k in ("name", "status", "detail", "reason", "tool", "since")}
             rec.update(source=src, at=now())
             rec["name"] = str(rec.get("name") or "sessão")[:40]
-            rec["detail"] = str(rec.get("detail") or "")[:80]
+            # privacidade: guarda só o tipo da ação ("Bash"), mesmo que um agente antigo mande "Bash · comando"
+            rec["detail"] = str(rec.get("detail") or "").split(" · ")[0][:30]
             store().hset(f"ses:{uid}", key, json.dumps(rec, ensure_ascii=False))
         elif kind == "limits":
             rec = {"five": e.get("five"), "week": e.get("week"), "at": now()}
@@ -404,6 +405,24 @@ def preview_jpeg(user, name, host, with_clock=True):
             R.TZ[0] = int(st.get("tz", DEFAULT_TZ))
             img = R.draw_clock_preview(img, clk, m["now"])
     return R.to_jpeg(img, 60000)
+
+
+def bridge_screens(user, host, have=()):
+    """Telas atuais para o modo 'ponte' (cubo de fábrica + upload de fotos pelo Wi-Fi).
+    Devolve a tela prioritária (se houver) e as do rodízio. Só manda a imagem das que mudaram (have)."""
+    m = build_model(user, host)
+    specs, pri = screen_specs(user, m)
+    st = settings(user)
+    out = []
+    for sp in ([pri] if pri else []) + specs:
+        item = {"n": sp["n"], "h": sp["h"], "pri": bool(pri and sp is pri), "img": None}
+        if sp["h"] not in have:
+            img, _ = render_spec(user, sp)
+            item["img"] = base64.b64encode(R.to_jpeg(img, 40000)).decode()
+        out.append(item)
+    active = any(s["vs"] in ("running", "needs") for s in m["sessions"]) or pri is not None
+    poll = 10 if active else 20 if m["recent"] else 60
+    return {"screens": out, "rot": int(st["rotate_seconds"]), "poll": poll}
 
 
 def demo_model(enabled):

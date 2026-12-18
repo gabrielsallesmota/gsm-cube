@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Agente do cubo: liga o Claude Code e o Codex (GPT) deste computador ao seu cubo.
 
 Não fica rodando: o Claude Code e o Codex chamam este arquivo a cada evento (ganchos).
@@ -8,6 +8,8 @@ Só usa a biblioteca padrão do Python.
   agent.py hook claude|codex      (chamado pelos ganchos)
   agent.py statusline             (chamado pela statusline do Claude Code)
   agent.py uninstall
+  agent.py bridge-setup --ip IP   (cubo com firmware de fábrica: envia as telas pelo Wi-Fi local)
+  agent.py bridge-stop
 """
 import json
 import os
@@ -20,7 +22,6 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
-from urllib.parse import urlparse
 
 VERSION = "2.0.0"
 DIR = Path.home() / ".ia-cube"
@@ -84,29 +85,21 @@ def send(events, timeout=2.0):
 
 # ---------------------------------------------------------------- o que a IA está fazendo
 def describe(tool, inp):
-    inp = inp or {}
+    """Privacidade: manda só o TIPO da ação (Bash, Edit, Web…), nunca o comando, arquivo, busca ou URL."""
     try:
-        if tool == "Bash":
-            cmd = (inp.get("command") or "").strip().splitlines()
-            return f"Bash · {cmd[0] if cmd else ''}"
-        if tool in ("Edit", "Write", "Read", "MultiEdit", "NotebookEdit"):
-            return f"{tool} · {os.path.basename(inp.get('file_path') or inp.get('notebook_path') or '')}"
-        if tool in ("Grep", "Glob"):
-            return f"{tool} · {inp.get('pattern', '')}"
+        if tool in ("Edit", "Write", "Read", "MultiEdit", "NotebookEdit", "Bash", "Grep", "Glob"):
+            return tool
         if tool == "WebFetch":
-            return f"Web · {urlparse(inp.get('url', '')).netloc}"
+            return "Web"
         if tool == "WebSearch":
-            return f"Busca · {inp.get('query', '')}"
+            return "Busca"
         if tool in ("Task", "Agent"):
-            return f"Agente · {inp.get('description', '')}"
+            return "Agente"
         if tool == "apply_patch":
-            for line in (inp.get("command") or inp.get("input") or "").splitlines():
-                if line.startswith("*** ") and " File: " in line:
-                    return f"Patch · {os.path.basename(line.split(' File: ', 1)[1].strip())}"
             return "Patch"
         if tool.startswith("mcp__"):
             p = tool.split("__")
-            return f"{p[1]} · {p[-1]}" if len(p) >= 3 else tool
+            return p[1] if len(p) >= 2 else "MCP"
     except Exception:
         pass
     return tool
@@ -415,6 +408,175 @@ def cmd_setup(server, token, ais):
     return 0
 
 
+# ---------------------------------------------------------------- ponte (cubo com firmware de fábrica)
+# O cubo de fábrica tem o tema "Photo": mostra imagens guardadas nele e aceita upload pelo Wi-Fi.
+# Este processo busca as telas no servidor e as envia ao cubo pela rede local.
+BRIDGE_STATE = DIR / "bridge.json"
+BRIDGE_LOG = DIR / "bridge.log"
+PREFIX = "cubo_"
+MIN_UPLOAD_GAP = 25   # segundos entre gravações da mesma tela (poupa a memória flash do cubo)
+
+
+def blog(msg):
+    try:
+        DIR.mkdir(parents=True, exist_ok=True)
+        if BRIDGE_LOG.exists() and BRIDGE_LOG.stat().st_size > 200_000:
+            BRIDGE_LOG.write_text("", encoding="utf-8")
+        with open(BRIDGE_LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
+
+
+def cube_get(ip, path, timeout=8):
+    with urllib.request.urlopen(f"http://{ip}{path}", timeout=timeout) as r:
+        return r.read().decode("utf-8", "ignore")
+
+
+def cube_upload(ip, fname, data, timeout=20):
+    b = uuid.uuid4().hex
+    body = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+            f"Content-Type: image/jpeg\r\n\r\n").encode() + data + f"\r\n--{b}--\r\n".encode()
+    req = urllib.request.Request(f"http://{ip}/photo/upload", data=body, method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status == 200
+
+
+def server_get(path, timeout=20):
+    c = cfg()
+    req = urllib.request.Request(c["server"] + path, headers={
+        "Authorization": "Bearer " + c["token"], "User-Agent": "ia-cube/" + VERSION})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def bridge_once(ip, state):
+    """Uma rodada: busca as telas e deixa o cubo mostrando exatamente elas. Devolve segundos até a próxima."""
+    import base64
+    from urllib.parse import quote
+    files = {f["name"]: f for f in json.loads(cube_get(ip, "/photo/list")).get("files", [])}
+    hashes = state.setdefault("hashes", {})
+    last_up = state.setdefault("uploaded_at", {})
+    have = [h for n, h in hashes.items() if (PREFIX + n + ".jpg") in files]
+    data = server_get("/api/bridge/screens?have=" + ",".join(have))
+    now = time.time()
+    wanted, rotation, priority = [], [], []
+    for s in data["screens"]:
+        name = "".join(ch for ch in s["n"] if ch.isalnum() or ch in "_-")
+        fname = PREFIX + name + ".jpg"
+        wanted.append(fname)
+        (priority if s.get("pri") else rotation).append(fname)
+        need = s["img"] is not None or fname not in files
+        if s["img"] is None and fname not in files:
+            hashes.pop(name, None)      # o cubo perdeu o arquivo: pede de novo na próxima rodada
+            continue
+        if need and (s.get("pri") or now - last_up.get(name, 0) >= MIN_UPLOAD_GAP):
+            if cube_upload(ip, fname, base64.b64decode(s["img"])):
+                hashes[name] = s["h"]
+                last_up[name] = now
+                files.setdefault(fname, {"name": fname, "enabled": True})
+                blog(f"enviou {fname} ({s['h']})")
+    # só as telas da vez ficam ligadas: a prioritária (alerta/pronto) sozinha, ou o rodízio todo
+    show = set(priority or rotation)
+    for fname, f in list(files.items()):
+        if fname.startswith(PREFIX) and fname not in wanted:
+            cube_get(ip, "/photo/delete?name=" + quote(fname))
+            blog(f"apagou {fname}")
+            continue
+        want_on = fname in show
+        if bool(f.get("enabled", True)) != want_on:
+            cube_get(ip, f"/photo/toggle?name={quote(fname)}&state={1 if want_on else 0}")
+    rot = max(3, int(data.get("rot") or 8))
+    if state.get("rot") != rot:
+        cube_get(ip, f"/photo/interval?val={rot}")
+        state["rot"] = rot
+    if not state.get("theme_ok"):
+        themes = json.loads(cube_get(ip, "/theme/list")).get("themes", [])
+        for t in themes:
+            on = t["id"] == 2
+            if bool(t.get("enabled")) != on:
+                cube_get(ip, f"/theme/toggle?id={t['id']}&state={1 if on else 0}")
+        state["theme_ok"] = True
+        blog("tema Photo ligado")
+    return max(5, int(data.get("poll") or 30))
+
+
+def cmd_bridge():
+    c = cfg()
+    ip = c.get("cube_ip")
+    if not (ip and c.get("token")):
+        print("Rode antes: agent.py bridge-setup --ip IP-DO-CUBO")
+        return 1
+    state = rjson(BRIDGE_STATE, {}) or {}
+    blog(f"ponte iniciada: cubo {ip}")
+    fails = 0
+    while True:
+        try:
+            wait = bridge_once(ip, state)
+            fails = 0
+        except Exception as e:
+            fails += 1
+            state["theme_ok"] = False if fails > 3 else state.get("theme_ok")
+            if fails in (1, 5) or fails % 60 == 0:
+                blog(f"erro: {type(e).__name__}: {e}")
+            wait = min(60, 10 * fails)
+        wjson(BRIDGE_STATE, state)
+        time.sleep(wait)
+
+
+def autostart(on=True):
+    py = Path(sys.executable)
+    if platform.system() == "Windows":
+        pyw = py.with_name("pythonw.exe")
+        exe = str(pyw if pyw.exists() else py)
+        subprocess.run(["schtasks", "/delete", "/tn", "IACubeBridge", "/f"], capture_output=True)
+        if on:
+            subprocess.run(["schtasks", "/create", "/tn", "IACubeBridge", "/sc", "onlogon", "/rl", "limited", "/f",
+                            "/tr", f'"{exe}" "{AGENT}" bridge'], capture_output=True)
+            subprocess.Popen([exe, str(AGENT), "bridge"], creationflags=0x08000000 | 0x00000008,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        line = f'@reboot "{py}" "{AGENT}" bridge >/dev/null 2>&1  # ia-cube'
+        cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
+        keep = "\n".join(l for l in cur.splitlines() if "# ia-cube" not in l)
+        new = (keep + "\n" if keep else "") + (line + "\n" if on else "")
+        subprocess.run(["crontab", "-"], input=new, text=True)
+        if on:
+            subprocess.Popen(["nohup", str(py), str(AGENT), "bridge"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+def cmd_bridge_setup(ip):
+    c = cfg()
+    if not c.get("token"):
+        print("! Rode primeiro o comando de instalação do painel (setup).")
+        return 1
+    try:
+        ver = cube_get(ip, "/version", timeout=6).strip()
+    except Exception as e:
+        print(f"! Não consegui falar com o cubo em {ip} ({e}). Confira o IP na tela do cubo e o Wi-Fi.")
+        return 1
+    c["cube_ip"] = ip
+    wjson(CFG_FILE, c)
+    BRIDGE_STATE.unlink(missing_ok=True)
+    autostart(True)
+    print(f"✓ Cubo encontrado ({ver}). A ponte está rodando e liga sozinha com o computador.")
+    print("  Em alguns segundos o cubo mostra as telas. Log: " + str(BRIDGE_LOG))
+    return 0
+
+
+def cmd_bridge_stop():
+    autostart(False)
+    if platform.system() == "Windows":
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*agent.py*bridge*' } | "
+                        "% { Stop-Process -Id $_.ProcessId -Force }"], capture_output=True)
+    else:
+        subprocess.run(["pkill", "-f", "agent.py bridge"], capture_output=True)
+    print("Ponte desligada.")
+
+
 def cmd_uninstall():
     c = cfg()
     patch_claude(c, on=False)
@@ -444,7 +606,15 @@ def main():
         o = dict(zip(args[1::2], args[2::2]))
         ais = [a for a in (o.get("--ai") or "claude,codex").split(",") if a in ("claude", "codex")]
         sys.exit(cmd_setup(o["--server"], o["--token"], ais or ["claude"]))
+    elif cmd == "bridge":
+        sys.exit(cmd_bridge() or 0)
+    elif cmd == "bridge-setup":
+        o = dict(zip(args[1::2], args[2::2]))
+        sys.exit(cmd_bridge_setup(o.get("--ip", "")) if o.get("--ip") else print("Use: bridge-setup --ip IP") or 1)
+    elif cmd == "bridge-stop":
+        cmd_bridge_stop()
     elif cmd == "uninstall":
+        cmd_bridge_stop()
         cmd_uninstall()
     else:
         print(__doc__)

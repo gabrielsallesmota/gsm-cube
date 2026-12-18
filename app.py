@@ -266,6 +266,17 @@ async def api_ingest(request: Request):
     return {"ok": True}
 
 
+@app.get("/api/bridge/screens")
+def api_bridge_screens(request: Request, have: str = ""):
+    """Ponte: o computador busca as telas e envia ao cubo de fábrica pelo Wi-Fi local."""
+    auth = request.headers.get("authorization", "")
+    u = L.user_by_token(auth[7:] if auth.lower().startswith("bearer ") else None)
+    if not u:
+        return JSONResponse({"error": "token"}, status_code=401)
+    return JSONResponse(L.bridge_screens(u, host(request), set(filter(None, have.split(",")))),
+                        headers={"Cache-Control": "no-store"})
+
+
 # ======================================================== API do cubo
 def parse_lines(text):
     out = {}
