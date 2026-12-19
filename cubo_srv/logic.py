@@ -435,6 +435,8 @@ def bridge_screens(user, host, have=()):
         out.append(item)
     active = any(s["vs"] in ("running", "needs") for s in m["sessions"]) or pri is not None
     poll = 10 if active else 20 if m["recent"] else 60
+    # acorda exatamente quando algo vai mudar sozinho (fim do "tudo pronto", sessão que fica ociosa, virada do dia…)
+    poll = max(2, min(poll, int(m["exp"] - m["now"]) + 1))
     return {"screens": out, "rot": int(st["rotate_seconds"]), "poll": poll}
 
 

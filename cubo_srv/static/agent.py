@@ -28,6 +28,7 @@ DIR = Path.home() / ".ia-cube"
 CFG_FILE = DIR / "agent.json"
 SES_DIR = DIR / "s"
 DOWN_FILE = DIR / "server_down"
+WAKE_FILE = DIR / "wake"
 AGENT = Path(__file__).resolve()
 MARK = "/.ia-cube/agent.py"
 CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
@@ -240,6 +241,11 @@ def cmd_hook(src):
     if events and send(events):
         s.update(sent_status=s.get("status"), sent_reason=s.get("reason"), sent_detail=s.get("detail"),
                  sent_at=now)
+        if cfg().get("cube_ip"):
+            try:
+                WAKE_FILE.write_text(str(now))     # avisa a ponte: busque as telas agora, sem esperar
+            except OSError:
+                pass
     if s.get("end"):
         path.unlink(missing_ok=True)
     else:
@@ -559,7 +565,15 @@ def cmd_bridge():
                 blog(f"erro: {type(e).__name__}: {e}")
             wait = min(60, 10 * fails)
         wjson(BRIDGE_STATE, state)
-        time.sleep(wait)
+        wake0 = WAKE_FILE.stat().st_mtime if WAKE_FILE.exists() else 0
+        for _ in range(int(wait * 2)):        # dorme em fatias de 0,5 s e acorda se um evento do Claude chegar
+            time.sleep(0.5)
+            try:
+                if WAKE_FILE.stat().st_mtime > wake0:
+                    time.sleep(1.0)           # dá tempo do servidor terminar de gravar o evento
+                    break
+            except OSError:
+                pass
 
 
 def autostart(on=True):
