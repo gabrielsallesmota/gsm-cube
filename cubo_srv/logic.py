@@ -21,7 +21,7 @@ SCREEN_CHOICES = {  # telas que a pessoa pode escolher, na ordem padrão
 DEFAULT_SETTINGS = {
     "label": "cubo", "theme": "grafite", "mascot": "branco", "color_five": "", "color_week": "",
     "ais": ["claude", "codex"], "screens": ["robo", "sessoes", "limites", "relogio"],
-    "alert": True, "done": True, "rotate_seconds": 12, "brightness": 70, "show_cost": True,
+    "alert": True, "done": True, "rotate_seconds": 15, "brightness": 70, "show_cost": True,
     "done_flash_seconds": 45, "tz": DEFAULT_TZ,
 }
 STALE = 20 * 60          # rodando/precisa sem notícia há 20 min -> ociosa

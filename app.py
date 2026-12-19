@@ -172,7 +172,7 @@ async def painel_telas(request: Request):
     st["screens"] = [s for s in L.SCREEN_CHOICES if f.get(f"sc_{s}") == "on"] or ["robo"]
     st["alert"] = f.get("alert") == "on"
     st["done"] = f.get("done") == "on"
-    st["rotate_seconds"] = max(5, min(120, int(f.get("rotate_seconds") or 12)))
+    st["rotate_seconds"] = max(5, min(120, int(f.get("rotate_seconds") or 15)))
     u["settings"] = st
     L.save_user(u)
     return RedirectResponse("/painel?salvo=telas#telas", status_code=303)
