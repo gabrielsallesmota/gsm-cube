@@ -242,6 +242,11 @@ def build_model(user, host=""):
             "user_name": user.get("name"), "host": host, "exp": min(exp), "recent": recent}
 
 
+def _cost_key(m):
+    """O gasto do dia só entra na tela do robô quando não há limites (contas sem plano com limite 5h/semana)."""
+    return None if m["ais"] or not m.get("show_cost") else round(m["today_cost"], 2)
+
+
 def screen_specs(user, m):
     """Lista (nome, função, dados que mudam a tela) das telas em rodízio + a tela prioritária."""
     st = settings(user)
@@ -253,7 +258,7 @@ def screen_specs(user, m):
     has_data = bool(m["ais"] or m["sessions"])
     for name in st["screens"]:
         if name == "robo" and has_data:
-            specs.append(("robo", lambda: R.screen_robo(m), [m["ais"], m["mood"]]))
+            specs.append(("robo", lambda: R.screen_robo(m), [m["ais"], m["mood"], _cost_key(m)]))
         elif name == "sessoes" and m["sessions"]:
             specs.append(("sessoes", lambda: R.screen_sessoes(m), [ses_key, counts, m["ais"]]))
         elif name == "limites":
@@ -414,10 +419,18 @@ def bridge_screens(user, host, have=()):
     specs, pri = screen_specs(user, m)
     st = settings(user)
     out = []
+    tz = int(st.get("tz", DEFAULT_TZ))
     for sp in ([pri] if pri else []) + specs:
-        item = {"n": sp["n"], "h": sp["h"], "pri": bool(pri and sp is pri), "img": None}
-        if sp["h"] not in have:
-            img, _ = render_spec(user, sp)
+        # no cubo de fábrica ninguém desenha a hora por cima: na tela do relógio ela vai dentro da imagem
+        # (o hash muda a cada minuto, então a imagem é reenviada a cada minuto)
+        h = sp["h"] + (f"{int((m['now'] + tz) // 60) % 1440:04d}" if sp["n"] == "relogio" else "")
+        item = {"n": sp["n"], "h": h, "pri": bool(pri and sp is pri), "img": None}
+        if h not in have:
+            img, clk = render_spec(user, sp)
+            if sp["n"] == "relogio":
+                with R.LOCK:
+                    R.TZ[0] = tz
+                    img = R.draw_clock_preview(img, clk, m["now"])
             item["img"] = base64.b64encode(R.to_jpeg(img, 40000)).decode()
         out.append(item)
     active = any(s["vs"] in ("running", "needs") for s in m["sessions"]) or pri is not None
