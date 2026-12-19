@@ -165,7 +165,7 @@ Se instalar outra IA depois, rode o comando de novo.</p>
 <span>Semana <input type="color" name="color_week" value="{{ st.color_week or '#f37684' }}"></span></div>
 <label>Brilho: <span id="bv">{{ st.brightness }}</span>%</label>
 <input type="range" name="brightness" min="5" max="100" value="{{ st.brightness }}" oninput="bv.textContent=this.value" style="width:100%">
-<div class="chk"><label><input type="checkbox" name="show_cost" {{ 'checked' if st.show_cost }}> Mostrar gasto estimado do dia (Claude)</label></div>
+<div class="chk"><label><input type="checkbox" name="show_cost" {{ 'checked' if st.show_cost }}> Mostrar gasto estimado do dia em dólar (só faz sentido para quem usa chave de API)</label></div>
 <p><button>Salvar aparência</button></p></form></div>
 
 <div class="card" id="cubo"><h2>Seu cubo</h2>

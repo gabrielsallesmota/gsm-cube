@@ -21,7 +21,7 @@ SCREEN_CHOICES = {  # telas que a pessoa pode escolher, na ordem padrão
 DEFAULT_SETTINGS = {
     "label": "cubo", "theme": "grafite", "mascot": "branco", "color_five": "", "color_week": "",
     "ais": ["claude", "codex"], "screens": ["robo", "sessoes", "limites", "relogio"],
-    "alert": True, "done": True, "rotate_seconds": 15, "brightness": 70, "show_cost": True,
+    "alert": True, "done": True, "rotate_seconds": 15, "brightness": 70, "show_cost": False,
     "done_flash_seconds": 45, "tz": DEFAULT_TZ,
 }
 STALE = 20 * 60          # rodando/precisa sem notícia há 20 min -> ociosa
@@ -242,11 +242,6 @@ def build_model(user, host=""):
             "user_name": user.get("name"), "host": host, "exp": min(exp), "recent": recent}
 
 
-def _cost_key(m):
-    """O gasto do dia só entra na tela do robô quando não há limites (contas sem plano com limite 5h/semana)."""
-    return None if m["ais"] or not m.get("show_cost") else round(m["today_cost"], 2)
-
-
 def screen_specs(user, m):
     """Lista (nome, função, dados que mudam a tela) das telas em rodízio + a tela prioritária."""
     st = settings(user)
@@ -258,7 +253,7 @@ def screen_specs(user, m):
     has_data = bool(m["ais"] or m["sessions"])
     for name in st["screens"]:
         if name == "robo" and has_data:
-            specs.append(("robo", lambda: R.screen_robo(m), [m["ais"], m["mood"], _cost_key(m)]))
+            specs.append(("robo", lambda: R.screen_robo(m), [m["ais"], m["mood"]]))
         elif name == "sessoes" and m["sessions"]:
             specs.append(("sessoes", lambda: R.screen_sessoes(m), [ses_key, counts, m["ais"]]))
         elif name == "limites":

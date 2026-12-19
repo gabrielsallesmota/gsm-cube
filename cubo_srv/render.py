@@ -260,11 +260,6 @@ def screen_robo(m):
         ai_panel(c, 172, ais[1], now)
         return c.done(), clock(120, 4, 13)
     robot(c, 120, 84, 78, m.get("mood", "normal"))
-    if not ais and m.get("show_cost"):
-        # sem dados de limite (ex.: conta paga por uso): mostra o gasto do dia no lugar dos "--"
-        c.text(120, 160, "gasto hoje", 14, "dim", anchor="mm")
-        c.text(120, 198, f"US$ {m.get('today_cost', 0):.2f}", 34, "text", bold=True, anchor="mm", maxw=220)
-        return c.done(), clock(120, 4, 13)
     ai = ais[0] if ais else {}
     five, week = ai.get("five"), ai.get("week")
     if ai:
