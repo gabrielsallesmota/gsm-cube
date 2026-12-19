@@ -502,11 +502,40 @@ def bridge_once(ip, state):
     return max(5, int(data.get("poll") or 30))
 
 
+def is_cube(ip, timeout=1.0):
+    try:
+        with urllib.request.urlopen(f"http://{ip}/version", timeout=timeout) as r:
+            return r.read(40).decode("utf-8", "ignore").startswith("SDC")
+    except Exception:
+        return False
+
+
+def find_cube():
+    """Procura o cubo na rede local (os 254 endereços da mesma faixa deste computador)."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))      # não envia nada: só descobre qual placa de rede está em uso
+        mine = s.getsockname()[0]
+    except Exception:
+        return None
+    finally:
+        s.close()
+    base = mine.rsplit(".", 1)[0]
+    ips = [f"{base}.{i}" for i in range(1, 255) if f"{base}.{i}" != mine]
+    with ThreadPoolExecutor(max_workers=64) as ex:
+        for ip, ok in zip(ips, ex.map(is_cube, ips)):
+            if ok:
+                return ip
+    return None
+
+
 def cmd_bridge():
     c = cfg()
     ip = c.get("cube_ip")
     if not (ip and c.get("token")):
-        print("Rode antes: agent.py bridge-setup --ip IP-DO-CUBO")
+        print("Rode antes: agent.py bridge-setup")
         return 1
     state = rjson(BRIDGE_STATE, {}) or {}
     blog(f"ponte iniciada: cubo {ip}")
@@ -518,6 +547,14 @@ def cmd_bridge():
         except Exception as e:
             fails += 1
             state["theme_ok"] = False if fails > 3 else state.get("theme_ok")
+            if fails in (3, 10) or (fails > 10 and fails % 30 == 0):   # o IP do cubo pode ter mudado
+                new = find_cube()
+                if new and new != ip:
+                    ip = new
+                    c["cube_ip"] = new
+                    wjson(CFG_FILE, c)
+                    blog(f"cubo agora em {new}")
+                    fails = 0
             if fails in (1, 5) or fails % 60 == 0:
                 blog(f"erro: {type(e).__name__}: {e}")
             wait = min(60, 10 * fails)
@@ -556,6 +593,13 @@ def cmd_bridge_setup(ip):
     if not c.get("token"):
         print("! Rode primeiro o comando de instalação do painel (setup).")
         return 1
+    if not ip:
+        print("Procurando o cubo na sua rede…")
+        ip = find_cube()
+        if not ip:
+            print("! Não achei o cubo. Confira se ele está ligado e no mesmo Wi-Fi deste computador "
+                  "(ou use: agent.py bridge-setup --ip IP-DA-TELA-DO-CUBO).")
+            return 1
     try:
         ver = cube_get(ip, "/version", timeout=6).strip()
     except Exception as e:
@@ -614,7 +658,7 @@ def main():
         sys.exit(cmd_bridge() or 0)
     elif cmd == "bridge-setup":
         o = dict(zip(args[1::2], args[2::2]))
-        sys.exit(cmd_bridge_setup(o.get("--ip", "")) if o.get("--ip") else print("Use: bridge-setup --ip IP") or 1)
+        sys.exit(cmd_bridge_setup(o.get("--ip", "")))
     elif cmd == "bridge-stop":
         cmd_bridge_stop()
     elif cmd == "uninstall":

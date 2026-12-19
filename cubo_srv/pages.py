@@ -85,16 +85,16 @@ T["painel.html"] = """{% extends "base.html" %}{% block body %}
 <p class="small dim">Prévia ao vivo · <span id="online" class="{{ 'okc' if s.online else 'warnc' }}">{{ 'cubo online' if s.online else 'cubo ainda não conectou' }}</span></p></div>
 
 {% if not devs %}<div class="card" id="passos"><h2>Primeiros passos</h2>
-<div class="step"><div class="num">1</div><div class="body"><b>Coloque o cubo no Wi‑Fi de casa</b>
-<div class="small dim">Com o cubo ligado, entre na rede <b style="color:var(--text)">Smart weather clock</b> pelo celular, abra <code>192.168.4.1</code>, escolha seu Wi‑Fi de 2,4 GHz e salve. O cubo reinicia e mostra um número como <code>192.168.x.x</code>: esse é o IP dele.</div></div></div>
+<div class="step"><div class="num">1</div><div class="body"><b>Coloque o cubo no seu Wi‑Fi</b>
+<div class="small dim">Ligue o cubo na tomada. No celular, desligue os dados móveis e entre na rede <b style="color:var(--text)">Smart weather clock</b> (nos ajustes de Wi‑Fi; se avisar “sem internet”, mantenha conectado). Abra <code>192.168.4.1</code> no navegador (se não abrir, use uma aba anônima), escolha o seu Wi‑Fi de <b>2,4 GHz</b>, digite a senha e salve. O cubo reinicia e mostra um número na tela: o Wi‑Fi está certo.</div></div></div>
 <div class="step"><div class="num">2</div><div class="body"><b>Conecte suas IAs</b>
 <div class="small dim">Siga os passos em <a href="#ias">Suas IAs</a> (o comando é colado no computador).</div></div></div>
 <div class="step"><div class="num">3</div><div class="body"><b>Ligue o cubo ao computador</b>
-<div class="small dim">No mesmo computador e na mesma rede Wi‑Fi do cubo, rode (troque <code>IP-DO-CUBO</code> pelo número da tela):
-<div data-show="mac"><pre>python3 ~/.ia-cube/agent.py bridge-setup --ip IP-DO-CUBO</pre></div>
-<div data-show="win"><pre>python $HOME\\.ia-cube\\agent.py bridge-setup --ip IP-DO-CUBO</pre></div>
-<div data-show="linux"><pre>python3 ~/.ia-cube/agent.py bridge-setup --ip IP-DO-CUBO</pre></div>
-Em alguns segundos o cubo passa a mostrar as telas. Ele atualiza enquanto o computador estiver ligado nessa rede.</div></div></div>
+<div class="small dim">Neste computador, ligado no mesmo Wi‑Fi do cubo, rode:
+<div data-show="mac"><pre>python3 ~/.ia-cube/agent.py bridge-setup</pre></div>
+<div data-show="win"><pre>python $HOME\\.ia-cube\\agent.py bridge-setup</pre></div>
+<div data-show="linux"><pre>python3 ~/.ia-cube/agent.py bridge-setup</pre></div>
+Ele procura o cubo sozinho. Em alguns segundos o cubo passa a mostrar as telas. Ele atualiza enquanto o computador estiver ligado nessa rede.</div></div></div>
 </div>{% else %}<div class="card" id="passos"><h2>Primeiros passos</h2>
 <div class="step ok"><div class="num">✓</div><div class="body"><b>Cubo ativado</b></div></div>
 <div class="step {{ 'ok' if s.online }}" id="st-wifi"><div class="num">{{ '✓' if s.online else '2' }}</div><div class="body"><b>Coloque o cubo no Wi‑Fi</b>
