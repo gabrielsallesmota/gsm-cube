@@ -84,7 +84,18 @@ T["painel.html"] = """{% extends "base.html" %}{% block body %}
 <div class="center" style="margin:20px 0 6px"><div class="frame"><img id="pv" src="/painel/tela/atual.jpg" alt="Tela do cubo"></div>
 <p class="small dim">Prévia ao vivo · <span id="online" class="{{ 'okc' if s.online else 'warnc' }}">{{ 'cubo online' if s.online else 'cubo ainda não conectou' }}</span></p></div>
 
-<div class="card" id="passos"><h2>Primeiros passos</h2>
+{% if not devs %}<div class="card" id="passos"><h2>Primeiros passos</h2>
+<div class="step"><div class="num">1</div><div class="body"><b>Coloque o cubo no Wi‑Fi de casa</b>
+<div class="small dim">Com o cubo ligado, entre na rede <b style="color:var(--text)">Smart weather clock</b> pelo celular, abra <code>192.168.4.1</code>, escolha seu Wi‑Fi de 2,4 GHz e salve. O cubo reinicia e mostra um número como <code>192.168.x.x</code>: esse é o IP dele.</div></div></div>
+<div class="step"><div class="num">2</div><div class="body"><b>Conecte suas IAs</b>
+<div class="small dim">Siga os passos em <a href="#ias">Suas IAs</a> (o comando é colado no computador).</div></div></div>
+<div class="step"><div class="num">3</div><div class="body"><b>Ligue o cubo ao computador</b>
+<div class="small dim">No mesmo computador e na mesma rede Wi‑Fi do cubo, rode (troque <code>IP-DO-CUBO</code> pelo número da tela):
+<div data-show="mac"><pre>python3 ~/.ia-cube/agent.py bridge-setup --ip IP-DO-CUBO</pre></div>
+<div data-show="win"><pre>python $HOME\\.ia-cube\\agent.py bridge-setup --ip IP-DO-CUBO</pre></div>
+<div data-show="linux"><pre>python3 ~/.ia-cube/agent.py bridge-setup --ip IP-DO-CUBO</pre></div>
+Em alguns segundos o cubo passa a mostrar as telas. Ele atualiza enquanto o computador estiver ligado nessa rede.</div></div></div>
+</div>{% else %}<div class="card" id="passos"><h2>Primeiros passos</h2>
 <div class="step ok"><div class="num">✓</div><div class="body"><b>Cubo ativado</b></div></div>
 <div class="step {{ 'ok' if s.online }}" id="st-wifi"><div class="num">{{ '✓' if s.online else '2' }}</div><div class="body"><b>Coloque o cubo no Wi‑Fi</b>
 <div class="small dim">{% set ap = 'Cubo-' ~ (devs[0].id[-4:] if devs else '') %}Deixe esta página aberta e, no celular:
@@ -96,7 +107,7 @@ Use uma rede de 2,4 GHz (a maioria dos roteadores tem). Redes com página de log
 <div class="step {{ 'ok' if s.seen }}" id="st-ias"><div class="num">{{ '✓' if s.seen else '3' }}</div><div class="body"><b>Conecte suas IAs</b>
 <div class="small dim">Escolha se usa Claude, GPT ou os dois e siga os passos em <a href="#ias">Suas IAs</a>.</div></div></div>
 <div class="step"><div class="num">4</div><div class="body"><b>Escolha as telas e o visual</b><div class="small dim">Em <a href="#telas">Telas</a> e <a href="#visual">Aparência</a>.</div></div></div>
-</div>
+</div>{% endif %}
 
 <div class="card" id="ias"><h2>Suas IAs</h2>
 <form method="post" action="/painel/ias"><div class="chk">
@@ -194,7 +205,11 @@ T["admin.html"] = """{% extends "base.html" %}{% block body %}<h1>Admin</h1>
 <button class="btn2" name="action" value="wifi">Trocar Wi‑Fi</button>
 <button class="btn2" name="action" value="liberar" onclick="return confirm('Desvincular o dono? O cubo volta a mostrar o QR de ativação.')">Liberar (desvincular)</button></form></div>
 {% else %}<p class="dim">Nenhum cubo ainda. Grave o firmware e ligue um cubo.</p>{% endfor %}</div>
-<div class="card"><h2>Pessoas</h2>{% for uid, u in users.items() if u %}<div class="small" style="margin:4px 0"><b>{{ u.name }}</b> · cubos: {{ u.devices|join(', ') or '—' }}</div>{% endfor %}</div>
+<div class="card"><h2>Pessoas</h2>{% for uid, u in users.items() if u %}<div class="small" style="margin:6px 0"><b>{{ u.name }}</b> · cubos: {{ u.devices|join(', ') or '—' }}<br>
+<span class="dim">link de acesso:</span> <input readonly value="{{ base }}/p/{{ u.token }}" onclick="this.select()" style="width:100%"></div>{% endfor %}
+<form method="post" action="/admin/pessoa" class="row" style="margin-top:10px"><input name="name" placeholder="Nome de quem vai ganhar o cubo" required>
+<button>Criar pessoa (cubo de fábrica)</button></form>
+<p class="small dim">Mande o link de acesso para a pessoa: ele abre o painel dela, onde estão os comandos para ligar o Claude/GPT e o cubo.</p></div>
 {% endblock %}"""
 
 T["install.sh"] = """#!/bin/sh

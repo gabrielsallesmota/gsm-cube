@@ -351,7 +351,25 @@ def admin(request: Request):
     devs = sorted((d for d in (L.get_dev(x) for x in store().smembers("devs")) if d),
                   key=lambda d: d.get("created", 0))
     users = {uid: L.get_user(uid) for uid in store().smembers("users")}
-    return page("admin.html", devs=devs, users=users, now=time.time(), fw=L.fw_latest())
+    return page("admin.html", devs=devs, users=users, now=time.time(), fw=L.fw_latest(), base=host(request))
+
+
+@app.post("/admin/pessoa")
+async def admin_pessoa(request: Request):
+    if not is_admin(request):
+        return RedirectResponse("/admin", status_code=303)
+    f = await request.form()
+    L.new_user(str(f.get("name") or "").strip())
+    return RedirectResponse("/admin", status_code=303)
+
+
+@app.get("/p/{token}")
+def person_link(token: str):
+    """Link de acesso entregue pela pessoa que presenteou: abre o painel já logado."""
+    u = L.user_by_token(token)
+    if not u:
+        return page("msg.html", title="Link inválido", text="Peça um novo link a quem te presenteou.")
+    return login(u, "/painel?novo=1")
 
 
 @app.post("/admin/login")
