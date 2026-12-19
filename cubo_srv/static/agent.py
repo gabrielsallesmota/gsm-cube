@@ -530,10 +530,14 @@ def autostart(on=True):
     if platform.system() == "Windows":
         pyw = py.with_name("pythonw.exe")
         exe = str(pyw if pyw.exists() else py)
-        subprocess.run(["schtasks", "/delete", "/tn", "IACubeBridge", "/f"], capture_output=True)
+        startup = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup"
+        vbs = startup / "IACubeBridge.vbs"
+        vbs.unlink(missing_ok=True)
         if on:
-            subprocess.run(["schtasks", "/create", "/tn", "IACubeBridge", "/sc", "onlogon", "/rl", "limited", "/f",
-                            "/tr", f'"{exe}" "{AGENT}" bridge'], capture_output=True)
+            startup.mkdir(parents=True, exist_ok=True)
+            # roda escondido (sem janela) toda vez que o Windows inicia a sessão
+            vbs.write_text(f'CreateObject("WScript.Shell").Run """{exe}"" ""{AGENT}"" bridge", 0, False\r\n',
+                           encoding="utf-8")
             subprocess.Popen([exe, str(AGENT), "bridge"], creationflags=0x08000000 | 0x00000008,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
